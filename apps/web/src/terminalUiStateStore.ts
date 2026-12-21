@@ -743,6 +743,10 @@ export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
               if (options?.open) {
                 nextState = setThreadTerminalOpen(nextState, true);
               }
+              // Adding a terminal opens the drawer unless the caller opts out.
+              if (options?.open === false) {
+                nextState = { ...nextState, terminalOpen: state.terminalOpen };
+              }
               return normalizeThreadTerminalUiState(nextState);
             },
             { terminalId, suppressed: false },

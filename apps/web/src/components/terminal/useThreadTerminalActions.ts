@@ -171,5 +171,7 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
     launchTerminal: useStableCallback(launchTerminal),
     closeTerminalSession: useStableCallback(closeTerminalSession),
     writeToTerminal: useStableCallback(writeToTerminal),
+    /** Keep acting on this render's thread, for work that resumes after an `await`. */
+    bound: { launchTerminal, writeToTerminal },
   };
 }

@@ -4061,6 +4061,7 @@ export default function ChatView(props: ChatViewProps) {
       composerDraftTarget={composerDraftTarget}
       keybindings={keybindings}
       previewScripts={activeProject ? activeProjectScripts : undefined}
+      onRunScript={canOperateTerminal ? runProjectScriptStable : undefined}
       workspaceMutationId={filesMutationId}
       workspaceRevision={workspaceRevision.revision}
       getShortcutContext={getShortcutContextStable}

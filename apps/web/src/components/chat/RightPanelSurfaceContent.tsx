@@ -11,6 +11,7 @@ import type {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
+import type { RunDevScript } from "~/lib/devServerScript";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense, useState } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
@@ -92,6 +93,7 @@ interface RightPanelSurfaceContentProps {
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly previewScripts: ReadonlyArray<ProjectScript> | undefined;
+  readonly onRunScript: RunDevScript | undefined;
   readonly workspaceMutationId: string | null;
   /** What the diff is read under, as the Changes totals are; see `useWorkspaceRevision`. */
   readonly workspaceRevision: string | null;
@@ -263,6 +265,8 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
             threadRef={threadRef}
             tabId={surface.resourceId}
             configuredUrls={getConfiguredPreviewUrls(props.previewScripts)}
+            scripts={props.previewScripts}
+            onRunScript={props.onRunScript}
             visible={visible}
             onSendAnnotation={props.onSendAnnotation}
           />

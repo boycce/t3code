@@ -1,14 +1,21 @@
 import { T, Var } from "gt-react";
 import type { ReactNode } from "react";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectScript, ScopedThreadRef } from "@t3tools/contracts";
 import { parseUrl } from "@t3tools/shared/url";
-import { ChevronDownIcon, Globe, History, RadioTower } from "lucide-react";
+import { ChevronDownIcon, Globe, History, PlayIcon, RadioTower } from "lucide-react";
 
 import type { BrowserHistoryEntry } from "~/browserHistoryStore";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
+import {
+  devScriptKey,
+  isDevServerScript,
+  type RunDevScript,
+  useDevServerStore,
+} from "~/lib/devServerScript";
 import { isThreadServer } from "~/portDiscoveryState";
-import { DiscoveryList } from "../ui/discovery-list";
+import { useThreadRunningTerminalIds } from "~/state/terminalSessions";
+import { DiscoveryList, DiscoveryListRow } from "../ui/discovery-list";
 
 import { PreviewLocalServerCard } from "./PreviewLocalServerCard";
 import { PreviewRecentUrlCard } from "./PreviewRecentUrlCard";
@@ -19,6 +26,10 @@ interface Props {
   threadRef: ScopedThreadRef;
   environmentId: EnvironmentId;
   configuredUrls?: ReadonlyArray<string> | undefined;
+  /** The address this tab is waiting on. */
+  loadingUrl?: string | undefined;
+  scripts?: ReadonlyArray<ProjectScript> | undefined;
+  onRunScript?: RunDevScript | undefined;
   recentEntries: ReadonlyArray<BrowserHistoryEntry>;
   onRemoveRecent: (url: string) => void;
   onOpenUrl: (url: string) => void;
@@ -28,6 +39,9 @@ export function PreviewEmptyState({
   threadRef,
   environmentId,
   configuredUrls,
+  loadingUrl,
+  scripts,
+  onRunScript,
   recentEntries,
   onRemoveRecent,
   onOpenUrl,
@@ -49,17 +63,33 @@ export function PreviewEmptyState({
           onOpen={() => onOpenUrl(server.requestedUrl)}
           onStop={stoppable && canStop(server) ? () => void stop(server) : undefined}
           stopping={stoppingKey === serverKey(server)}
+          loading={loadingUrl !== undefined && isSameOrigin(loadingUrl, server.url)}
         />
       ))}
     </DiscoveryList>
   );
+  const devScripts = onRunScript ? (scripts?.filter(isDevServerScript) ?? []) : [];
+  const startingKeys = useDevServerStore((state) => state.startingKeys);
+  const terminalIds = useDevServerStore((state) => state.terminalIds);
+  const runningTerminalIds = useThreadRunningTerminalIds({
+    environmentId,
+    threadId: threadRef.threadId,
+  });
+  const isStarting = (script: ProjectScript) => {
+    const key = devScriptKey(threadRef, script.id);
+    const terminalId = terminalIds[key];
+    return (
+      startingKeys.includes(key) ||
+      (terminalId !== undefined && runningTerminalIds.includes(terminalId))
+    );
+  };
   const recents: BrowserHistoryEntry[] = [];
   for (const entry of recentEntries) {
     if (parseUrl(entry.url) !== null) recents.push(entry);
     if (recents.length === 8) break;
   }
 
-  if (servers.length === 0 && recents.length === 0) {
+  if (servers.length === 0 && recents.length === 0 && devScripts.length === 0) {
     return (
       <Empty>
         <EmptyMedia variant="icon">
@@ -90,6 +120,27 @@ export function PreviewEmptyState({
           </div>
           {threadServers.length > 0 ? (
             serverList(threadServers, true)
+          ) : devScripts.length > 0 ? (
+            <DiscoveryList>
+              {devScripts.map((script) => (
+                <DiscoveryListRow
+                  key={script.id}
+                  onClick={() => onRunScript?.(script)}
+                  icon={<PlayIcon className="size-4 shrink-0 text-muted-foreground" />}
+                  title={script.name}
+                  description={script.command}
+                  action={
+                    <span className="shrink-0 text-xs text-muted-foreground group-hover:text-foreground">
+                      {isStarting(script) ? (
+                        <T context="dev server status">Starting…</T>
+                      ) : (
+                        <T context="verb, start a dev server">Start</T>
+                      )}
+                    </span>
+                  }
+                />
+              ))}
+            </DiscoveryList>
           ) : (
             <p className="px-1 text-xs text-muted-foreground">
               <T>Not running</T>
@@ -134,6 +185,9 @@ export function PreviewEmptyState({
     </div>
   );
 }
+
+const isSameOrigin = (left: string, right: string) =>
+  parseUrl(left)?.origin === parseUrl(right)?.origin;
 
 function CollapsedSection(props: {
   readonly icon: ReactNode;

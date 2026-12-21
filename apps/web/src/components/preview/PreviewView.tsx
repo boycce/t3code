@@ -7,6 +7,8 @@ import type {
   DesktopPreviewAnnotationVoiceConfig,
   DesktopPreviewScreenshotArtifact,
 } from "@t3tools/contracts";
+import { isLoopbackHost } from "@t3tools/shared/preview";
+import { parseUrl } from "@t3tools/shared/url";
 import { previewStreamDownloadUrl } from "@t3tools/client-runtime/preview/server-browser-stream";
 import {
   isAtomCommandInterrupted,
@@ -18,6 +20,7 @@ import {
   INCOGNITO_BROWSER_PROFILE_ID,
   FILL_PREVIEW_VIEWPORT,
   type PreviewAnnotationPayload,
+  type ProjectScript,
   type ScopedThreadRef,
   DEFAULT_PREVIEW_ZOOM_FACTOR,
   PREVIEW_ZOOM_LEVELS,
@@ -77,7 +80,11 @@ import { closePreviewSession } from "./closePreviewSession";
 import { openPreviewSession } from "./openPreviewSession";
 import { showPreviewPopup } from "./showPreviewPopup";
 import { PreviewChromeRow } from "./PreviewChromeRow";
+import { type RunDevScript, useDevServerStore } from "~/lib/devServerScript";
+import { DevServerTab } from "./DevServerTab";
+import { navigateDesktopTab } from "./loadDevServerTab";
 import { PreviewEmptyState } from "./PreviewEmptyState";
+import type { PreviewableServer } from "./useDiscoveredLocalServers";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { browserResponsiveViewportForToggle, useBrowserDefaults } from "~/browser/browserDefaults";
@@ -129,6 +136,8 @@ interface Props {
   threadRef: ScopedThreadRef;
   tabId?: string | null;
   configuredUrls?: ReadonlyArray<string> | undefined;
+  scripts?: ReadonlyArray<ProjectScript> | undefined;
+  onRunScript?: RunDevScript | undefined;
   visible: boolean;
   onSendAnnotation?: (
     annotation: PreviewAnnotationPayload,
@@ -194,6 +203,8 @@ export function PreviewView({
   threadRef,
   tabId: requestedTabId,
   configuredUrls,
+  scripts,
+  onRunScript,
   visible,
   onSendAnnotation,
 }: Props) {
@@ -270,8 +281,12 @@ export function PreviewView({
     tabId && !isServerTab ? (previewState.desktopByTabId[tabId] ?? null) : null;
   const layoutZoomFactor = useBrowserLayoutZoomFactor(desktopOverlay?.zoomFactor ?? 1);
   const navStatus = previewNavStatus(snapshot, desktopOverlay);
-  const url = navStatus._tag === "Idle" ? "" : navStatus.url;
-  const loading = desktopOverlay?.loading ?? navStatus._tag === "Loading";
+  const loadingUrl = useDevServerStore((state) =>
+    runtimeTabId ? state.loadingUrls[runtimeTabId] : undefined,
+  );
+  const url = navStatus._tag === "Idle" ? (loadingUrl ?? "") : navStatus.url;
+  const loading =
+    loadingUrl !== undefined || (desktopOverlay?.loading ?? navStatus._tag === "Loading");
   const canGoBack = desktopOverlay?.canGoBack ?? snapshot?.canGoBack ?? false;
   const canGoForward = desktopOverlay?.canGoForward ?? snapshot?.canGoForward ?? false;
   const refreshDisabled = navStatus._tag === "Idle";
@@ -302,7 +317,7 @@ export function PreviewView({
       return activeProfileId;
     }
     if (runtimeTabId && previewBridge) {
-      await previewBridge.navigate(runtimeTabId, resolvedUrl);
+      await navigateDesktopTab(runtimeTabId, resolvedUrl);
       rememberPreviewUrl(threadRef, resolvedUrl);
       focusPreviewPage(runtimeTabId);
       return activeProfileId;
@@ -369,6 +384,15 @@ export function PreviewView({
   const handleRefresh = () => {
     if (isServerTab) serverSurfaceRef.current?.reload();
     else if (previewBridge && runtimeTabId) void previewBridge.refresh(runtimeTabId);
+  };
+
+  const handleServerReady = (server: PreviewableServer) => {
+    if (showEmptyState) return void handleOpenServerUrl(server.requestedUrl);
+    // Only a page the old server had served needs loading again.
+    const page = parseUrl(url);
+    if (!page || !isLoopbackHost(page.hostname)) return;
+    if (Number(page.port) === server.port) handleRefresh();
+    else void handleOpenServerUrl(server.requestedUrl);
   };
 
   const handleStopLoading = () => {
@@ -1079,6 +1103,16 @@ export function PreviewView({
         }
       />
 
+      <DevServerTab
+        key={scopedThreadKey(threadRef)}
+        threadRef={threadRef}
+        tabId={tabId}
+        scripts={scripts}
+        visible={visible}
+        onRunScript={onRunScript}
+        loadsInPanel={isServerTab || !previewBridge}
+        onServerReady={handleServerReady}
+      />
       <div ref={serverBodyRef} className="relative min-h-0 flex-1 overflow-hidden">
         {runtimeTabId && snapshot && isServerTab ? (
           <>
@@ -1152,6 +1186,9 @@ export function PreviewView({
             threadRef={threadRef}
             environmentId={threadRef.environmentId}
             configuredUrls={configuredUrls}
+            loadingUrl={loadingUrl}
+            scripts={scripts}
+            onRunScript={onRunScript}
             recentEntries={recentHistoryEntries}
             onRemoveRecent={(url) => removeUrlForThread(threadRef, url)}
             onOpenUrl={(next) => void handleOpenServerUrl(next)}

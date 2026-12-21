@@ -38,7 +38,22 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { cycleThreadTerminal } from "../../lib/cycleThreadTerminal";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { confirmTerminalClose } from "../../lib/terminalCloseConfirm";
+import {
+  claimScriptStart,
+  devScriptKey,
+  findScriptServer,
+  isDevServerScript,
+  isThreadIdle,
+  readThreadServers,
+  releaseScriptStart,
+  rememberScriptTerminal,
+  settleScriptStart,
+  useDevServerStore,
+} from "../../lib/devServerScript";
 import { findReusableProjectScriptTerminal } from "../../lib/projectScriptTerminal";
+import { openDiscoveredPort } from "../preview/openDiscoveredPort";
+import { loadDevServerTab } from "../preview/loadDevServerTab";
+import { showDevServerTab } from "../preview/showDevServerTab";
 import { closingTerminalIds } from "../terminal/closingTerminals";
 import { type TerminalContextSelection } from "../../lib/terminalContext";
 import {
@@ -208,6 +223,45 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     storeCloseTerminal(activeThreadRef, terminalId);
     focusActiveDrawerTerminal(activeThreadRef);
   };
+  const reportPreviewFailure = (
+    result: Awaited<ReturnType<typeof openUrlInPreview | typeof openDiscoveredPort>>,
+  ) => {
+    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: m(msg("Could not open preview")),
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ??
+          m(msg("An unexpected error occurred.")),
+      }),
+    );
+  };
+  const showDevServer = async (script: ProjectScript, threadRef: ScopedThreadRef) => {
+    if (isPreviewAvailableFor(threadRef.environmentId)) {
+      reportPreviewFailure(await showDevServerTab({ threadRef, script, openPreview }));
+      return;
+    }
+    const terminalId = useDevServerStore.getState().terminalIds[devScriptKey(threadRef, script.id)];
+    if (terminalId) storeEnsureTerminal(threadRef, terminalId, { open: true });
+  };
+  /** Opens the browser on a dev server that is up or still starting. */
+  const showRunningDevServer = async (script: ProjectScript, threadRef: ScopedThreadRef) => {
+    const { terminalIds } = useDevServerStore.getState();
+    const servers = (await readThreadServers(threadRef)) ?? [];
+    const server = findScriptServer({ servers, threadRef, script, terminalIds });
+    if (server && isPreviewAvailableFor(threadRef.environmentId)) {
+      useDevServerStore.getState().rememberRun(threadRef, script.id);
+      reportPreviewFailure(await openDiscoveredPort({ threadRef, port: server, openPreview }));
+      return true;
+    }
+    const terminalId = terminalIds[devScriptKey(threadRef, script.id)];
+    const isRunning = terminalId !== undefined && runningTerminalIds.includes(terminalId);
+    if (!server && !isRunning) return false;
+    useDevServerStore.getState().rememberRun(threadRef, script.id);
+    await showDevServer(script, threadRef);
+    return true;
+  };
   const runProjectScript = async (
     script: ProjectScript,
     options?: {
@@ -217,14 +271,29 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       preferNewTerminal?: boolean;
       rememberAsLastInvoked?: boolean;
       shellHistory?: "preserve" | "suppress";
+      autoStart?: boolean;
     },
   ) => {
     if (!hasTerminalWriteAccess() || !activeThreadId || !activeProject || !activeThread) return;
-    if (options?.rememberAsLastInvoked !== false) {
+    if (options?.rememberAsLastInvoked !== false && !options?.autoStart) {
       setLastInvokedScriptByProjectId((current) => {
         if (current[activeProject.id] === script.id) return current;
         return { ...current, [activeProject.id]: script.id };
       });
+    }
+    const isDevServer = activeThreadRef !== null && isDevServerScript(script);
+    const releaseStart = () => {
+      if (isDevServer) releaseScriptStart(activeThreadRef, script.id);
+    };
+    if (isDevServer) {
+      if (!claimScriptStart(activeThreadRef, script.id)) {
+        if (!options?.autoStart) await showDevServer(script, activeThreadRef);
+        return;
+      }
+      const isHandled = options?.autoStart
+        ? activeThread.settledOverride === "settled" || !(await isThreadIdle(activeThreadRef))
+        : await showRunningDevServer(script, activeThreadRef);
+      if (isHandled) return releaseStart();
     }
     const targetCwd = options?.cwd ?? gitCwd ?? activeProject.workspaceRoot;
     const reusableTerminalId =
@@ -255,13 +324,17 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       return;
     }
 
-    const launched = terminalActions.launchTerminal({
+    // Bound to this thread, as another chat can be on screen by now.
+    const { launchTerminal, writeToTerminal } = terminalActions.bound;
+    const launched = launchTerminal({
       // The drawer opens with the target already placed: opening it empty would claim
       // DEFAULT_THREAD_TERMINAL_ID, which a right-panel terminal may already own.
       place: (terminalId) =>
-        reusableTerminalId === null
-          ? storeNewTerminal(activeThreadRef, terminalId)
-          : storeEnsureTerminal(activeThreadRef, terminalId, { open: true }),
+        isDevServer
+          ? storeEnsureTerminal(activeThreadRef, terminalId, { open: false })
+          : reusableTerminalId === null
+            ? storeNewTerminal(activeThreadRef, terminalId)
+            : storeEnsureTerminal(activeThreadRef, terminalId, { open: true }),
       ...(reusableTerminalId === null
         ? { size: { cols: SCRIPT_TERMINAL_COLS, rows: SCRIPT_TERMINAL_ROWS } }
         : { terminalId: reusableTerminalId }),
@@ -269,9 +342,18 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       stopOnSettle: script.stopOnSettle ?? false,
       ...(options?.env ? { extraEnv: options.env } : {}),
     });
-    if (!launched) return;
+    if (!launched) return releaseStart();
     const targetTerminalId = launched.terminalId;
-    focusTerminal(activeThreadRef, targetTerminalId);
+    if (isDevServer) {
+      rememberScriptTerminal(activeThreadRef, script.id, targetTerminalId);
+      useDevServerStore.getState().rememberRun(activeThreadRef, script.id);
+      if (options?.autoStart) {
+        const tabId =
+          activeRightPanelSurface?.kind === "preview" ? activeRightPanelSurface.resourceId : null;
+        loadDevServerTab(activeThreadRef, script, tabId);
+      } else if (isPreviewAvailableFor(activeThreadRef.environmentId))
+        void showDevServer(script, activeThreadRef);
+    } else focusTerminal(activeThreadRef, targetTerminalId);
     const reportFailure = (error?: unknown) =>
       setThreadError(
         activeThreadId,
@@ -279,44 +361,40 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       );
     const openResult = await launched.result;
     if (openResult._tag === "Failure") {
+      releaseStart();
       if (!isAtomCommandInterrupted(openResult))
         reportFailure(squashAtomCommandFailure(openResult));
       return;
     }
 
-    const writeResult = await terminalActions.writeToTerminal(
+    const writeResult = await writeToTerminal(
       targetTerminalId,
       options?.shellHistory === "preserve"
         ? `${script.command}\r`
         : projectScriptTerminalInput(script.command),
       reportFailure,
     );
-    if (!writeResult) return;
+    if (!writeResult) return releaseStart();
     if (writeResult._tag === "Failure") {
+      releaseStart();
       if (!isAtomCommandInterrupted(writeResult))
         reportFailure(squashAtomCommandFailure(writeResult));
       return;
     }
+    if (isDevServer) settleScriptStart(activeThreadRef, script.id);
     if (
+      !isDevServer &&
       script.autoOpenPreview &&
       script.previewUrl &&
       isPreviewAvailableFor(activeThreadRef.environmentId)
     ) {
-      const previewResult = await openUrlInPreview({
-        threadRef: activeThreadRef,
-        url: resolveDiscoveredServerUrl(activeThreadRef.environmentId, script.previewUrl),
-        openPreview,
-      });
-      if (previewResult._tag === "Failure" && !isAtomCommandInterrupted(previewResult)) {
-        const error = squashAtomCommandFailure(previewResult);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: m(msg("Could not open preview")),
-            description: thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
-          }),
-        );
-      }
+      reportPreviewFailure(
+        await openUrlInPreview({
+          threadRef: activeThreadRef,
+          url: resolveDiscoveredServerUrl(activeThreadRef.environmentId, script.previewUrl),
+          openPreview,
+        }),
+      );
     }
   };
   const runProjectScriptStable = useStableCallback(runProjectScript);
