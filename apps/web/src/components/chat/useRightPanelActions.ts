@@ -5,6 +5,7 @@ import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
+import { readOpenBrowserWithPanel } from "../../hooks/useOpenBrowserWithPanel";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import {
@@ -31,6 +32,7 @@ import {
   type FileTabMode,
   type RightPanelSurface,
   useRightPanelStore,
+  withoutConversationSurfaces,
   withPullRequestUrlHost,
 } from "../../rightPanelStore";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
@@ -228,13 +230,8 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     }
   };
   const closePreviewPanelStable = useStableCallback(closePreviewPanel);
-  const togglePreviewPanel = () => {
-    if (!activeThreadRef || !browserAvailable) return;
-    if (previewPanelOpen) {
-      closePreviewPanel();
-      return;
-    }
-    if (!canOperatePreview) return;
+  const openBrowserPanel = () => {
+    if (!activeThreadRef || !browserAvailable || !canOperatePreview) return;
     const panelSurface = selectSelectedRightPanelSurface(
       useRightPanelStore.getState().byThreadKey,
       activeThreadRef,
@@ -249,6 +246,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     } else {
       createBrowserSurface();
     }
+  };
+  const togglePreviewPanel = () => {
+    if (previewPanelOpen) closePreviewPanel();
+    else openBrowserPanel();
   };
   const togglePreviewPanelStable = useStableCallback(togglePreviewPanel);
   const activateRightPanelSurface = (surface: RightPanelSurface) => {
@@ -286,7 +287,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       closePreviewPanel();
       return;
     }
-    useRightPanelStore.getState().toggleVisibility(activeThreadRef, view !== window);
+    const { byThreadKey, toggleVisibility } = useRightPanelStore.getState();
+    const panel = selectThreadRightPanelState(byThreadKey, activeThreadRef);
+    const { surfaces } = view === window ? panel : withoutConversationSurfaces(panel);
+    toggleVisibility(activeThreadRef, view !== window);
+    if (surfaces.length === 0 && readOpenBrowserWithPanel()) openBrowserPanel();
     dockFloatingPreviewInPanel(activeThreadRef);
     focusActivePanelTerminal(activeThreadRef);
   };
