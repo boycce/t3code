@@ -72,9 +72,16 @@ export function useThreadDiscoveredPorts(input: {
 }): ReadonlyArray<DiscoveredLocalServer> {
   const ports = useDiscoveredPorts(input.environmentId);
   return input.threadId
-    ? ports.filter(
-        (port) =>
-          port.terminal?.threadId === input.threadId || port.agent?.threadId === input.threadId,
-      )
+    ? ports.filter((port) => isThreadServer(port, input.threadId))
     : EMPTY_PORTS;
+}
+
+export function isThreadServer(
+  server: Pick<DiscoveredLocalServer, "terminal" | "agent">,
+  threadId: ThreadId | null,
+): boolean {
+  return (
+    threadId !== null &&
+    (server.terminal?.threadId === threadId || server.agent?.threadId === threadId)
+  );
 }
