@@ -214,6 +214,19 @@ export function composerCommandKeyHandler(input: {
     return true;
   };
 
+  const openDraftProjectPicker = (event: KeyboardEvent): boolean => {
+    if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) {
+      return false;
+    }
+    if (routeKind !== "draft" || promptRef.current.length > 0) return false;
+    if (!(event.target instanceof Element)) return false;
+    const trigger = event.target.ownerDocument.querySelector<HTMLElement>(
+      "[data-draft-project-trigger]",
+    );
+    trigger?.click();
+    return trigger !== null;
+  };
+
   const applyListEdit = (
     event: KeyboardEvent,
     listEdit: (value: string, start: number, end: number) => ComposerListEdit | null,
@@ -316,7 +329,10 @@ export function composerCommandKeyHandler(input: {
       return applyPromptReplacement(0, 0, acceptedSuggestion);
     }
     if ((key === "ArrowUp" || key === "ArrowDown") && submissionIntent === null) {
-      return navigatePromptHistory(key === "ArrowUp" ? "backward" : "forward", event);
+      return (
+        navigatePromptHistory(key === "ArrowUp" ? "backward" : "forward", event) ||
+        openDraftProjectPicker(event)
+      );
     }
     if (submissionIntent) {
       submitComposer(
