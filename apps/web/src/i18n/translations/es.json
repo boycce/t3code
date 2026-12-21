@@ -22133,6 +22133,7 @@
   "4e3651869ea68676": "Progreso de la configuración",
   "e7bc1ae8c3cc7ad1": [["step"], ", paso ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", paso ", ["number"]],
+  "7ee4b4cdf707a2ee": "Awaiting update",
   "8d802467f2a7f93b": "¿Mostrar el uso de los agentes?",
   "7722abfa18e471c0": "T3 Code lee esto de cada agente en todo el sistema. Elige qué agentes permitir.",
   "d0eb90f0a42166b7": "No permitir",
@@ -22176,6 +22177,8 @@
     "% de la ventana"
   ],
   "b7d2b3e87fd73e81": ["Queda un ", ["remaining"], "%"],
+  "d0dc9743595c7b5d": "5-hour",
+  "b3f11f03195b5d6b": "Weekly",
   "8916271b7399914a": ["Se restablece ", ["resetsAt"], " · ", ["resetsIn"]],
   "655e5ff47f47156c": ["Se restablece ", ["resetsAt"]],
   "c517732cc9303a51": "Usando…",
@@ -22334,6 +22337,7 @@
     ]
   ],
   "19ace67a44293eba": "Uso",
+  "55017baf4efe23a5": "Last known usage. Data may be out of date.",
   "735721dc1728e03f": [
     "La estimación de API excluye ",
     {

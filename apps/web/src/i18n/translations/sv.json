@@ -22020,6 +22020,7 @@
   "4e3651869ea68676": "Konfigurationsförlopp",
   "e7bc1ae8c3cc7ad1": [["step"], ", steg ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", steg ", ["number"]],
+  "7ee4b4cdf707a2ee": "Awaiting update",
   "8d802467f2a7f93b": "Visa agenternas användning?",
   "7722abfa18e471c0": "T3 Code läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
   "d0eb90f0a42166b7": "Tillåt inte",
@@ -22057,6 +22058,8 @@
   ],
   "6977df3fb154ad9c": [["remaining"], " % kvar · ", ["timeLeft"], " % av fönstret kvar"],
   "b7d2b3e87fd73e81": [["remaining"], " % kvar"],
+  "d0dc9743595c7b5d": "5-hour",
+  "b3f11f03195b5d6b": "Weekly",
   "8916271b7399914a": ["Återställs ", ["resetsAt"], " · ", ["resetsIn"]],
   "655e5ff47f47156c": ["Återställs ", ["resetsAt"]],
   "c517732cc9303a51": "Använder…",
@@ -22190,6 +22193,7 @@
     ]
   ],
   "19ace67a44293eba": "Användning",
+  "55017baf4efe23a5": "Last known usage. Data may be out of date.",
   "735721dc1728e03f": [
     "API-uppskattningen utesluter ",
     {

@@ -21201,6 +21201,7 @@
   "4e3651869ea68676": "セットアップの進行状況",
   "e7bc1ae8c3cc7ad1": [["step"], "、ステップ ", ["number"], "、", ["summary"]],
   "714f828e9d55616b": [["step"], "、ステップ ", ["number"]],
+  "7ee4b4cdf707a2ee": "Awaiting update",
   "8d802467f2a7f93b": "エージェントの使用状況を表示しますか？",
   "7722abfa18e471c0": "T3 Code はシステム全体から各エージェントのこれらの情報を読み取ります。許可するエージェントを選んでください。",
   "d0eb90f0a42166b7": "許可しない",
@@ -21231,6 +21232,8 @@
   "d5f8adfb2413e4cc": [["label"], ": 残り ", ["remaining"], "%、期間の残り ", ["timeLeft"], "%"],
   "6977df3fb154ad9c": ["残り ", ["remaining"], "% · 期間の残り ", ["timeLeft"], "%"],
   "b7d2b3e87fd73e81": ["残り ", ["remaining"], "%"],
+  "d0dc9743595c7b5d": "5-hour",
+  "b3f11f03195b5d6b": "Weekly",
   "8916271b7399914a": [["resetsAt"], " にリセット · ", ["resetsIn"]],
   "655e5ff47f47156c": [["resetsAt"], " にリセット"],
   "c517732cc9303a51": "使用中…",
@@ -21364,6 +21367,7 @@
     ]
   ],
   "19ace67a44293eba": "使用量",
+  "55017baf4efe23a5": "Last known usage. Data may be out of date.",
   "735721dc1728e03f": [
     "API の推定額には価格不明の ",
     {
