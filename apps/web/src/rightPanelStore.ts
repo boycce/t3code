@@ -177,7 +177,8 @@ export interface ThreadRightPanelState {
 }
 
 export interface ThreadPanelVisibility {
-  inlineOpen: boolean;
+  /** `null` follows the `threadDetailsOpenByDefault` client setting. */
+  inlineOpen: boolean | null;
   popoverOpen: boolean;
 }
 
@@ -187,6 +188,9 @@ interface RightPanelStoreState {
   requestMaximize: (ref: ScopedThreadRef) => void;
   consumeMaximizeRequest: (ref: ScopedThreadRef) => boolean;
   threadPanelVisibilityByThreadKey: Record<string, ThreadPanelVisibility>;
+  /** Mirrors the `threadDetailsOpenByDefault` client setting; not persisted here. */
+  threadPanelInlineOpenByDefault: boolean;
+  setThreadPanelInlineOpenByDefault: (open: boolean) => void;
   userActionRevisionByThreadKey: Record<string, number>;
   closeRevisionByThreadKey: Record<string, number>;
   /** Panel terminals the server last listed, per thread and terminal manager snapshot. */
@@ -335,7 +339,7 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
 };
 
 const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
-  inlineOpen: true,
+  inlineOpen: null,
   popoverOpen: false,
 };
 
@@ -557,12 +561,12 @@ const updateThreadPanelVisibilityMap = (
 ): Record<string, ThreadPanelVisibility> => {
   const current = byThreadKey[threadKey] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
   const next = updater(current);
-  if (next.inlineOpen && !next.popoverOpen) {
+  if (next === current) return byThreadKey;
+  if (next.inlineOpen === null && !next.popoverOpen) {
     if (!(threadKey in byThreadKey)) return byThreadKey;
     const { [threadKey]: _removed, ...rest } = byThreadKey;
     return rest;
   }
-  if (next === current) return byThreadKey;
   return { ...byThreadKey, [threadKey]: next };
 };
 
@@ -572,7 +576,7 @@ type RightPanelStoreData = Pick<
 >;
 
 const updateThread = (
-  state: RightPanelStoreData,
+  state: RightPanelStoreData & Pick<RightPanelStoreState, "threadPanelInlineOpenByDefault">,
   threadKey: string,
   updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
 ): RightPanelStoreData => {
@@ -592,8 +596,9 @@ const updateThread = (
       threadPanelVisibilityByThreadKey,
       threadKey,
       (visibility) =>
-        visibility.popoverOpen && !visibility.inlineOpen
-          ? { ...visibility, inlineOpen: true }
+        visibility.popoverOpen && !(visibility.inlineOpen ?? state.threadPanelInlineOpenByDefault)
+          ? // Moving the card inline is not a user choice, so a default that opens it stays followed.
+            { ...visibility, inlineOpen: state.threadPanelInlineOpenByDefault ? null : true }
           : visibility,
     );
   }
@@ -990,8 +995,8 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
             persistedState.threadPanelVisibilityByThreadKey as Record<string, unknown>,
           ).flatMap(([threadKey, value]) => {
             if (!value || typeof value !== "object" || !("inlineOpen" in value)) return [];
-            return value.inlineOpen === false
-              ? [[threadKey, { inlineOpen: false, popoverOpen: false }]]
+            return typeof value.inlineOpen === "boolean"
+              ? [[threadKey, { inlineOpen: value.inlineOpen, popoverOpen: false }]]
               : [];
           }),
         )
@@ -1034,6 +1039,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         return true;
       },
       threadPanelVisibilityByThreadKey: {},
+      threadPanelInlineOpenByDefault: true,
+      setThreadPanelInlineOpenByDefault: (open) => {
+        if (get().threadPanelInlineOpenByDefault !== open)
+          set({ threadPanelInlineOpenByDefault: open });
+      },
       userActionRevisionByThreadKey: {},
       closeRevisionByThreadKey: {},
       terminalObservationsByThreadKey: {},
@@ -1197,7 +1207,15 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             .filter((key) => parseScopedThreadKey(key)?.environmentId === environmentId)
             .reduce<RightPanelStoreData>(
               (next, key) =>
-                updateThread(next, key, (current) => withoutSurfaces(current, closing)),
+                updateThread(
+                  {
+                    byThreadKey: next.byThreadKey,
+                    threadPanelVisibilityByThreadKey: next.threadPanelVisibilityByThreadKey,
+                    threadPanelInlineOpenByDefault: state.threadPanelInlineOpenByDefault,
+                  },
+                  key,
+                  (current) => withoutSurfaces(current, closing),
+                ),
               state,
             ),
         );
@@ -1731,7 +1749,10 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             scopedThreadKey(ref),
             (visibility) =>
               presentation === "inline"
-                ? { ...visibility, inlineOpen: !visibility.inlineOpen }
+                ? {
+                    ...visibility,
+                    inlineOpen: !(visibility.inlineOpen ?? state.threadPanelInlineOpenByDefault),
+                  }
                 : { ...visibility, popoverOpen: !visibility.popoverOpen },
           ),
         })),
@@ -1787,7 +1808,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         threadPanelVisibilityByThreadKey: Object.fromEntries(
           Object.entries(state.threadPanelVisibilityByThreadKey).flatMap(
             ([threadKey, visibility]) =>
-              visibility.inlineOpen ? [] : [[threadKey, { inlineOpen: false, popoverOpen: false }]],
+              visibility.inlineOpen === null
+                ? []
+                : [[threadKey, { inlineOpen: visibility.inlineOpen, popoverOpen: false }]],
           ),
         ),
         terminalObservationsByThreadKey: Object.fromEntries(
@@ -1869,21 +1892,17 @@ export function isRightPanelOpen(ref: ScopedThreadRef | null): boolean {
   return selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).isOpen;
 }
 
-function selectThreadPanelVisibility(
-  byThreadKey: Record<string, ThreadPanelVisibility>,
-  ref: ScopedThreadRef | null | undefined,
-): ThreadPanelVisibility {
-  if (!ref) return DEFAULT_THREAD_PANEL_VISIBILITY;
-  return byThreadKey[scopedThreadKey(ref)] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
-}
-
 export function selectThreadPanelOpen(
   byThreadKey: Record<string, ThreadPanelVisibility>,
   ref: ScopedThreadRef | null | undefined,
   presentation: ThreadPanelPresentation,
+  inlineOpenByDefault: boolean,
 ): boolean {
-  const visibility = selectThreadPanelVisibility(byThreadKey, ref);
-  return presentation === "inline" ? visibility.inlineOpen : visibility.popoverOpen;
+  const visibility =
+    (ref ? byThreadKey[scopedThreadKey(ref)] : undefined) ?? DEFAULT_THREAD_PANEL_VISIBILITY;
+  return presentation === "inline"
+    ? (visibility.inlineOpen ?? inlineOpenByDefault)
+    : visibility.popoverOpen;
 }
 
 export function selectActiveRightPanel(
