@@ -2,9 +2,11 @@ import { useGT } from "gt-react";
 import {
   AuthPreviewOperateScope,
   type PreviewAnnotationPayload,
+  type ProjectScript,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 
+import type { RunDevScript } from "~/lib/devServerScript";
 import type { ComposerImageAttachment } from "~/composerDraftStore";
 import { usePreviewAvailable } from "~/browser/previewRuntime";
 import { useEnvironmentScope } from "~/state/session";
@@ -17,6 +19,8 @@ interface Props {
   threadRef: ScopedThreadRef;
   tabId?: string | null;
   configuredUrls?: ReadonlyArray<string> | undefined;
+  scripts?: ReadonlyArray<ProjectScript> | undefined;
+  onRunScript?: RunDevScript | undefined;
   visible: boolean;
   onSendAnnotation?: (
     annotation: PreviewAnnotationPayload,
@@ -29,6 +33,8 @@ export function PreviewPanel({
   threadRef,
   tabId,
   configuredUrls,
+  scripts,
+  onRunScript,
   visible,
   onSendAnnotation,
 }: Props) {
@@ -55,6 +61,8 @@ export function PreviewPanel({
         threadRef={threadRef}
         {...(tabId !== undefined ? { tabId } : {})}
         configuredUrls={configuredUrls}
+        scripts={scripts}
+        onRunScript={onRunScript}
         visible={visible}
         {...(onSendAnnotation ? { onSendAnnotation } : {})}
       />

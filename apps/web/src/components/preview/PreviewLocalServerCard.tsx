@@ -19,9 +19,17 @@ interface Props {
   onOpen: () => void;
   onStop?: (() => void) | undefined;
   stopping?: boolean;
+  loading?: boolean;
 }
 
-export function PreviewLocalServerCard({ threadRef, server, onOpen, onStop, stopping }: Props) {
+export function PreviewLocalServerCard({
+  threadRef,
+  server,
+  onOpen,
+  onStop,
+  stopping,
+  loading,
+}: Props) {
   const gt = useGT();
   const m = useMessages();
   const subtitle = describeServer(server, m);
@@ -41,8 +49,17 @@ export function PreviewLocalServerCard({ threadRef, server, onOpen, onStop, stop
               stopping && "opacity-0",
             )}
           >
-            <span aria-hidden className="size-1.5 rounded-full bg-success" />
-            <T context="local server status">Running</T>
+            {loading ? (
+              <>
+                <Spinner aria-hidden size="xs" />
+                <T context="local server status">Loading…</T>
+              </>
+            ) : (
+              <>
+                <span aria-hidden className="size-1.5 rounded-full bg-success" />
+                <T context="local server status">Running</T>
+              </>
+            )}
           </span>
         }
       />

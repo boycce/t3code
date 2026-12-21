@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -8,15 +9,16 @@ import type { DiscoveredLocalServer, EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
+import { useDevServerStore } from "~/lib/devServerScript";
 import { useEnvironment } from "~/state/environments";
 import { previewEnvironment } from "~/state/preview";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
-type Server = Pick<DiscoveredLocalServer, "pid" | "port">;
+type Server = Pick<DiscoveredLocalServer, "pid" | "port" | "terminal" | "agent">;
 
-export const serverKey = (server: Server) => `${server.pid}:${server.port}`;
+export const serverKey = (server: Pick<Server, "pid" | "port">) => `${server.pid}:${server.port}`;
 
 export function useStopLocalServer(environmentId: EnvironmentId) {
   const gt = useGT();
@@ -39,6 +41,10 @@ export function useStopLocalServer(environmentId: EnvironmentId) {
       input: { pid: server.pid, port: server.port },
     });
     setStoppingKey(null);
+    const threadId = server.terminal?.threadId ?? server.agent?.threadId;
+    // A server stopped on purpose must not start again by itself.
+    if (result._tag === "Success" && threadId)
+      useDevServerStore.getState().forgetRun(scopeThreadRef(environmentId, threadId));
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       toastManager.add(
