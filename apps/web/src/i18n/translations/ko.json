@@ -21036,6 +21036,7 @@
   "4e3651869ea68676": "설정 진행률",
   "e7bc1ae8c3cc7ad1": [["step"], ", ", ["number"], "단계, ", ["summary"]],
   "714f828e9d55616b": [["step"], ", ", ["number"], "단계"],
+  "7ee4b4cdf707a2ee": "Awaiting update",
   "8d802467f2a7f93b": "에이전트 사용량을 표시할까요?",
   "7722abfa18e471c0": "T3 Code는 시스템 전체에서 각 에이전트의 이 정보를 읽습니다. 허용할 에이전트를 선택하세요.",
   "d0eb90f0a42166b7": "허용 안 함",
@@ -21066,6 +21067,8 @@
   "d5f8adfb2413e4cc": [["label"], ": ", ["remaining"], "% 남음, 기간 ", ["timeLeft"], "% 남음"],
   "6977df3fb154ad9c": [["remaining"], "% 남음 · 기간 ", ["timeLeft"], "% 남음"],
   "b7d2b3e87fd73e81": [["remaining"], "% 남음"],
+  "d0dc9743595c7b5d": "5-hour",
+  "b3f11f03195b5d6b": "Weekly",
   "8916271b7399914a": [["resetsAt"], " 초기화 · ", ["resetsIn"]],
   "655e5ff47f47156c": [["resetsAt"], " 초기화"],
   "c517732cc9303a51": "사용 중…",
@@ -21199,6 +21202,7 @@
     ]
   ],
   "19ace67a44293eba": "사용량",
+  "55017baf4efe23a5": "Last known usage. Data may be out of date.",
   "735721dc1728e03f": [
     "API 추정치에는 가격 없는 기록 ",
     {

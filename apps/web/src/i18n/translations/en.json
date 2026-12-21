@@ -21859,6 +21859,7 @@
   "4e3651869ea68676": "Setup progress",
   "e7bc1ae8c3cc7ad1": [["step"], ", step ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", step ", ["number"]],
+  "7ee4b4cdf707a2ee": "Awaiting update",
   "8d802467f2a7f93b": "Show agent usage?",
   "7722abfa18e471c0": "T3 Code reads these from each agent, system-wide. Pick which agents to allow.",
   "d0eb90f0a42166b7": "Don't allow",
@@ -21896,6 +21897,8 @@
   ],
   "6977df3fb154ad9c": [["remaining"], "% left · ", ["timeLeft"], "% of the window left"],
   "b7d2b3e87fd73e81": [["remaining"], "% left"],
+  "d0dc9743595c7b5d": "5-hour",
+  "b3f11f03195b5d6b": "Weekly",
   "8916271b7399914a": ["Resets ", ["resetsAt"], " · ", ["resetsIn"]],
   "655e5ff47f47156c": ["Resets ", ["resetsAt"]],
   "c517732cc9303a51": "Using…",
@@ -22054,6 +22057,7 @@
     ]
   ],
   "19ace67a44293eba": "Usage",
+  "55017baf4efe23a5": "Last known usage. Data may be out of date.",
   "735721dc1728e03f": [
     "API estimate excludes ",
     {
