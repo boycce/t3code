@@ -410,6 +410,7 @@ const lsofProcessIds = (raw: string): ReadonlyArray<number> => {
 };
 
 const AGENT_THREAD_ASSIGNMENT = new RegExp(`(?:^|\\s)${AGENT_THREAD_ENV}=(\\S+)`);
+const PATH_ASSIGNMENT = /\sPATH=/;
 const AGENT_MCP_SERVER_ASSIGNMENT = new RegExp(`(?:^|\\s)${AGENT_MCP_SERVER_ENV}=`);
 
 /** A browser an agent's tool drives listens only for DevTools, which is not a page to preview. */
@@ -468,6 +469,7 @@ interface PsEnvironmentRow {
   readonly group: number;
   readonly threadId: ThreadId | null;
   readonly mcpServer: boolean;
+  readonly environmentHidden: boolean;
 }
 
 /**
@@ -485,9 +487,59 @@ const parsePsEnvironmentRows = (raw: string): ReadonlyMap<number, PsEnvironmentR
       group: Number(match[3]),
       threadId: value && !DEVTOOLS_PORT_ARGUMENT.test(match[4]!) ? ThreadId.make(value) : null,
       mcpServer: AGENT_MCP_SERVER_ASSIGNMENT.test(match[4]!),
+      environmentHidden: !PATH_ASSIGNMENT.test(match[4]!),
     });
   }
   return rows;
+};
+
+/**
+ * On macOS setting `process.title`, as webpack-cli and npm do, overwrites the environment `ps -E`
+ * reads. The nearest ancestor that still shows one has the thread the process inherited. An agent
+ * CLI's own child is left out, since commands run through a shell.
+ */
+const inheritedAgentThread = (
+  pid: number,
+  table: ReadonlyMap<number, ProcessTableRow>,
+  environments: ReadonlyMap<number, PsEnvironmentRow>,
+  serverPid: number,
+  launcherPid?: number,
+): ThreadId | null => {
+  for (const ancestor of processAncestors(pid, table, serverPid, launcherPid)) {
+    const environment = environments.get(ancestor);
+    if (environment === undefined) return null;
+    if (environment.threadId === null) {
+      if (environment.environmentHidden) continue;
+      return null;
+    }
+    const isAgentCli =
+      isServerSpawnedChild(environment.parent, serverPid, launcherPid) ||
+      isServerSpawnedChild(table.get(environment.group)?.ppid ?? null, serverPid, launcherPid);
+    return isAgentCli ? null : environment.threadId;
+  }
+  return null;
+};
+
+/** Parents of `pid`, nearest first, below this server and its process launcher. */
+const processAncestors = (
+  pid: number,
+  table: ReadonlyMap<number, ProcessTableRow>,
+  serverPid: number,
+  launcherPid?: number,
+): ReadonlyArray<number> => {
+  const ancestors: Array<number> = [];
+  let parent = table.get(pid)?.ppid;
+  while (
+    parent !== undefined &&
+    parent > 1 &&
+    parent !== serverPid &&
+    parent !== launcherPid &&
+    !ancestors.includes(parent)
+  ) {
+    ancestors.push(parent);
+    parent = table.get(parent)?.ppid;
+  }
+  return ancestors;
 };
 
 const parsePsParents = (raw: string): ReadonlyMap<number, number> => {
@@ -726,9 +778,37 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
           timeout: Duration.millis(PS_TIMEOUT_MS),
           maxOutputBytes: PS_MAX_OUTPUT_BYTES,
         });
-      const rows = parsePsEnvironmentRows(
-        (yield* ps(["-E", "-ww", "-o", "pid=,ppid=,pgid=,command=", "-p", unread.join(",")]))
-          .stdout,
+      const readEnvironments = (pids: ReadonlyArray<number>) =>
+        ps(["-E", "-ww", "-o", "pid=,ppid=,pgid=,command=", "-p", pids.join(",")]).pipe(
+          Effect.map((result) => parsePsEnvironmentRows(result.stdout)),
+        );
+      const readInheritedThreads = Effect.fnUntraced(function* (pids: ReadonlyArray<number>) {
+        const table = parseProcessTable((yield* ps(["-A", "-o", "pid=,ppid=,pgid="])).stdout);
+        const ancestors = new Set(
+          pids.flatMap((pid) => processAncestors(pid, table, process.pid, launcherPid)),
+        );
+        if (ancestors.size === 0) return new Map<number, ThreadId | null>();
+        const environments = yield* readEnvironments([...ancestors]);
+        return new Map(
+          pids.map((pid) => [
+            pid,
+            inheritedAgentThread(pid, table, environments, process.pid, launcherPid),
+          ]),
+        );
+      });
+      const ownRows = yield* readEnvironments(unread);
+      const hiddenPids = [...ownRows].flatMap(([pid, row]) =>
+        row.threadId === null && row.environmentHidden ? [pid] : [],
+      );
+      const inheritedThreads =
+        hiddenPids.length === 0
+          ? new Map<number, ThreadId | null>()
+          : yield* readInheritedThreads(hiddenPids);
+      const rows = new Map(
+        [...ownRows].map(([pid, row]) => [
+          pid,
+          { ...row, threadId: row.threadId ?? inheritedThreads.get(pid) ?? null },
+        ]),
       );
       const readParents = (pids: ReadonlyArray<number>) =>
         pids.length === 0
