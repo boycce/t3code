@@ -20697,8 +20697,6 @@
   "d5f8adfb2413e4cc": [["label"], "：剩余 ", ["remaining"], "%，窗口剩余 ", ["timeLeft"], "%"],
   "6977df3fb154ad9c": ["剩余 ", ["remaining"], "% · 窗口剩余 ", ["timeLeft"], "%"],
   "b7d2b3e87fd73e81": ["剩余 ", ["remaining"], "%"],
-  "d0dc9743595c7b5d": "5-hour",
-  "b3f11f03195b5d6b": "Weekly",
   "8916271b7399914a": [["resetsAt"], " 重置 · ", ["resetsIn"]],
   "655e5ff47f47156c": [["resetsAt"], " 重置"],
   "c517732cc9303a51": "正在使用…",

@@ -8,7 +8,7 @@ import {
   type UsageLimitSourceSnapshot,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { isStaleUsage, selectLimitWindow, sidebarAccounts, windowReading } from "./sidebarUsage";
+import { isStaleUsage, sidebarAccounts, windowReading } from "./sidebarUsage";
 
 type HttpQuotaAccount = NonNullable<UsageLimitSourceSnapshot["quotaAccounts"]>[number];
 
@@ -91,20 +91,14 @@ const dailyQuota: HttpQuotaAccount = {
 };
 
 describe("sidebar accounts", () => {
-  it("adapts HTTP quota windows with their native labels and no fabricated secondary quota", () => {
+  it("adapts HTTP quota windows with their native labels", () => {
     const entries = sidebarAccounts(new Map([httpEnvironment("local", httpSource([dailyQuota]))]));
 
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
-      session: dailyQuota.windows[0],
-      weekly: null,
-      sessionLabel: "Theos · daily (12.5/240 used)",
-      weeklyLabel: null,
-      account: {
-        displayName: "AcmeQuota",
-        sourceLabel: null,
-        limits: { checkedAt, windows: dailyQuota.windows },
-      },
+      displayName: "AcmeQuota",
+      sourceLabel: null,
+      limits: { checkedAt, windows: dailyQuota.windows },
     });
   });
 
@@ -125,7 +119,7 @@ describe("sidebar accounts", () => {
     );
 
     expect(entries).toHaveLength(1);
-    expect(entries[0]?.account).toMatchObject({
+    expect(entries[0]).toMatchObject({
       key: "local:http-local-quota:acme",
       driver: "acpRegistry",
       displayName: "AcmeQuota",
@@ -147,7 +141,7 @@ describe("sidebar accounts", () => {
       new Map([httpEnvironment("local", httpSource([dailyQuota]), [native])]),
     );
 
-    expect(entries[0]?.account).toMatchObject({
+    expect(entries[0]).toMatchObject({
       driver: "acpRegistry",
       accentColor: "#3b82f6",
     });
@@ -159,12 +153,22 @@ describe("sidebar accounts", () => {
         environment("remote", provider("alias", "a", 22), provider("work", "b", 80)),
       ]),
     );
-    expect(entries.map((entry) => entry.session?.usedPercent)).toEqual([22, 80]);
-    expect(entries[0]?.account.environments.map((entry) => entry.label)).toEqual([
-      "local",
-      "remote",
-    ]);
-    expect(new Set(entries.map((entry) => entry.account.key)).size).toBe(2);
+    expect(entries.map((entry) => entry.limits.windows[0]?.usedPercent)).toEqual([22, 80]);
+    expect(entries[0]?.environments.map((entry) => entry.label)).toEqual(["local", "remote"]);
+    expect(new Set(entries.map((entry) => entry.key)).size).toBe(2);
+  });
+  it("keeps every window when an account has several session limits", () => {
+    const item = provider("local", "a", 45);
+    const windows = [
+      { ...session, id: "gemini-5h" },
+      { ...weekly, id: "gemini-weekly" },
+      { ...session, id: "3p-5h" },
+      { ...weekly, id: "3p-weekly" },
+    ];
+    const entries = sidebarAccounts(
+      new Map([environment("local", { ...item, usageLimits: { checkedAt, windows } })]),
+    );
+    expect(entries[0]?.limits.windows).toEqual(windows);
   });
   it("does not show old values after sign-out, access denial or unsupported subscriptions", () => {
     const item = provider("local", "a", 45);
@@ -174,7 +178,6 @@ describe("sidebar accounts", () => {
       { usageLimits: { checkedAt, windows: [], unavailable: { reason: "unsupported" } } },
       { usageLimits: { checkedAt, windows: [session], needsUsageAccess: true } },
       { usageLimits: { checkedAt, windows: [], unavailable: { reason: "probeFailed" } } },
-      { usageLimits: { checkedAt, windows: [{ ...weekly, kind: "monthly" }] } },
     ] as const) {
       expect(sidebarAccounts(new Map([environment("local", { ...item, ...override })]))).toEqual(
         [],
@@ -190,29 +193,6 @@ describe("sidebar accounts", () => {
 });
 
 describe("individual allowance windows", () => {
-  it("uses general limits in either order, and rejects ambiguous or scoped reports", () => {
-    const scoped = [
-      { ...weekly, id: "seven_day_opus" },
-      { ...weekly, id: "custom", modelIds: ["other"] },
-    ];
-    expect(selectLimitWindow([...scoped, weekly, session], "weekly")).toBe(weekly);
-    expect(selectLimitWindow(scoped, "weekly")).toBeNull();
-    expect(
-      selectLimitWindow(
-        [
-          { ...session, id: "a" },
-          { ...session, id: "b" },
-        ],
-        "session",
-      ),
-    ).toBeNull();
-    expect(selectLimitWindow([{ ...weekly, id: "primary" }], "session")).toBeNull();
-    expect(selectLimitWindow([{ ...weekly, id: "primary" }], "weekly")?.usedPercent).toBe(68);
-    expect(
-      selectLimitWindow([{ ...session, kind: "other", id: "custom" }], "session")?.usedPercent,
-    ).toBe(14);
-    expect(selectLimitWindow([weekly], "session")).toBeNull();
-  });
   it("preserves the reading at expiry and omits unknown pace", () => {
     expect(windowReading(session, now)).toMatchObject({
       remaining: 86,
@@ -226,6 +206,5 @@ describe("individual allowance windows", () => {
     });
     expect(windowReading({ ...session, windowDurationMins: undefined }, now).pace).toBeNull();
     expect(windowReading(weekly, now).pace).toBeNull();
-    expect(windowReading(null, now).remaining).toBeNull();
   });
 });

@@ -9,57 +9,37 @@ import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { PopoverPopup, PopoverTitle } from "../ui/popover";
 import { usePaceMark } from "./UsageLimits";
 
-function UsageRow({
-  label,
-  reading,
-  color,
-  now,
-}: {
-  label: string;
-  reading: WindowReading;
-  color: string;
-  now: number;
-}) {
+function UsageRow({ reading, color, now }: { reading: WindowReading; color: string; now: number }) {
   const gt = useGT();
   const m = useMessages();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const { remaining, window, resetting, pace } = reading;
-  const displayed = remaining === null ? null : usageLimitDisplayPercent(remaining, showUsed);
+  const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const [ref, mark] = usePaceMark(pace === null ? null : usageLimitDisplayPercent(pace, showUsed));
-  const countdown = resetting
-    ? gt`Awaiting update`
-    : window
-      ? formatResetsIn(window, now, m, "in")
-      : null;
+  const countdown = resetting ? gt`Awaiting update` : formatResetsIn(window, now, m, "in");
   return (
     <div className="grid gap-1.5 tabular-nums">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="mr-auto font-medium">{label}</span>
+        <span className="mr-auto font-medium">{window.label}</span>
         <span>
-          {displayed === null
-            ? gt`Unavailable`
-            : showUsed
-              ? gt`${{ used: displayed }}% used`
-              : gt`${{ remaining: displayed }}% left`}
+          {showUsed ? gt`${{ used: displayed }}% used` : gt`${{ remaining: displayed }}% left`}
         </span>
         {countdown && <span className="text-muted-foreground">{countdown}</span>}
       </div>
-      {displayed !== null && (
-        <div ref={ref} aria-hidden className="relative h-1.5">
-          <div className="h-full overflow-hidden rounded-full bg-foreground/10" style={mark?.gap}>
-            <div
-              className="h-full rounded-full motion-safe:transition-[width] motion-safe:duration-200"
-              style={{ width: `${displayed}%`, backgroundColor: color }}
-            />
-          </div>
-          {mark && (
-            <span
-              className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
-              style={mark.tick}
-            />
-          )}
+      <div ref={ref} aria-hidden className="relative h-1.5">
+        <div className="h-full overflow-hidden rounded-full bg-foreground/10" style={mark?.gap}>
+          <div
+            className="h-full rounded-full motion-safe:transition-[width] motion-safe:duration-200"
+            style={{ width: `${displayed}%`, backgroundColor: color }}
+          />
         </div>
-      )}
+        {mark && (
+          <span
+            className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
+            style={mark.tick}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -67,10 +47,7 @@ function UsageRow({
 interface AccountUsageProps {
   account: SidebarLimitAccount;
   provider: string;
-  session: WindowReading;
-  weekly: WindowReading;
-  sessionLabel?: string | null | undefined;
-  weeklyLabel?: string | null | undefined;
+  readings: readonly WindowReading[];
   color: string;
   stale: boolean;
 }
@@ -78,18 +55,13 @@ interface AccountUsageProps {
 function AccountUsage({
   account,
   provider,
-  session,
-  weekly,
-  sessionLabel,
-  weeklyLabel,
+  readings,
   color,
   now,
   stale,
 }: AccountUsageProps & { now: number }) {
   const gt = useGT();
   const where = account.environments.map((entry) => entry.label).join(", ") || account.sourceLabel;
-  const primaryLabel = sessionLabel === undefined ? gt`5-hour` : sessionLabel;
-  const secondaryLabel = weeklyLabel === undefined ? gt`Weekly` : weeklyLabel;
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center gap-2">
@@ -128,12 +100,9 @@ function AccountUsage({
           <T>Last known usage. Data may be out of date.</T>
         </span>
       )}
-      {primaryLabel !== null && (
-        <UsageRow label={primaryLabel} reading={session} color={color} now={now} />
-      )}
-      {secondaryLabel !== null && (
-        <UsageRow label={secondaryLabel} reading={weekly} color={color} now={now} />
-      )}
+      {readings.map((reading) => (
+        <UsageRow key={reading.window.id} reading={reading} color={color} now={now} />
+      ))}
     </div>
   );
 }
