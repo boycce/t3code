@@ -3,7 +3,7 @@ import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/prov
 import { useGT } from "gt-react";
 import { ChartNoAxesColumnIcon } from "lucide-react";
 import { useState } from "react";
-import { isStaleUsage, windowReading, type SidebarAccount } from "../../hooks/sidebarUsage";
+import { isStaleUsage, windowReading, type SidebarLimitAccount } from "../../hooks/sidebarUsage";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { sidebarAccountsAtom } from "../../hooks/useUsageLimitsRefresh";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -18,7 +18,7 @@ export function UsageItem({
   now,
   onClick,
 }: {
-  entries: readonly (SidebarAccount & { connected: boolean })[];
+  entries: readonly { account: SidebarLimitAccount; connected: boolean }[];
   now: number;
   onClick: () => void;
 }) {
@@ -59,14 +59,12 @@ export function UsageItem({
         />
         <ProviderUsagePopover
           now={now}
-          rows={entries.map(({ account, session, weekly, connected, ...labels }) => ({
-            ...labels,
+          rows={entries.map(({ account, connected }) => ({
             account,
             provider:
               providerClients.get(account.driver)?.label ?? account.displayName ?? account.driver,
             color: normalizeProviderAccentColor(account.accentColor) ?? barColor(account.driver),
-            session: windowReading(session, now),
-            weekly: windowReading(weekly, now),
+            readings: account.limits.windows.map((window) => windowReading(window, now)),
             stale: isStaleUsage(account.limits.checkedAt, connected, now),
           }))}
         />

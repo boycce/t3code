@@ -3,18 +3,17 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { render } from "../../../test/render";
-import type { SidebarAccount } from "../../hooks/sidebarUsage";
 import { SidebarProvider } from "../ui/sidebar";
 import { UsageItem } from "./SidebarUsageItem";
 
 const now = Date.parse("2026-12-13T08:00:00Z");
 
-function entry(key: string, outer = 86, inner = 32): SidebarAccount & { connected: boolean } {
+function entry(key: string, first = 86, second = 32) {
   const session = {
     id: "primary",
     kind: "session",
     label: "Session",
-    usedPercent: 100 - outer,
+    usedPercent: 100 - first,
     resetsAt: "2026-12-13T10:30:00Z",
     windowDurationMins: 300,
   } as const;
@@ -22,7 +21,7 @@ function entry(key: string, outer = 86, inner = 32): SidebarAccount & { connecte
     id: "secondary",
     kind: "weekly",
     label: "Weekly",
-    usedPercent: 100 - inner,
+    usedPercent: 100 - second,
     resetsAt: "2026-12-15T02:00:00Z",
     windowDurationMins: 10080,
   } as const;
@@ -39,8 +38,6 @@ function entry(key: string, outer = 86, inner = 32): SidebarAccount & { connecte
       redeem: null,
       limits: { checkedAt: new Date(now).toISOString(), windows: [session, weekly] },
     },
-    session,
-    weekly,
     connected: true,
   };
 }
@@ -68,19 +65,34 @@ it("shows every account on hover, masks email, follows time and opens usage on c
   expect(onClick).toHaveBeenCalledTimes(1);
 });
 
+it("shows every limit when an account has several sessions", async () => {
+  const base = entry("antigravity");
+  const windows = [
+    { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 9 },
+    { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 5 },
+    { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 0 },
+    { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 0 },
+  ] as const;
+  const account = { ...base.account, limits: { ...base.account.limits, windows } };
+  await using screen = await render(
+    <SidebarProvider>
+      <UsageItem entries={[{ account, connected: true }]} now={now} onClick={vi.fn()} />
+    </SidebarProvider>,
+  );
+  await screen.getByRole("button", { name: "Usage" }).hover();
+  for (const { label } of windows) {
+    await expect.element(page.getByText(label, { exact: true })).toBeVisible();
+  }
+});
+
 it("supports keyboard focus, Escape and activation for stale incomplete readings", async () => {
   const onClick = vi.fn();
   await using screen = await render(
     <SidebarProvider>
-      <UsageItem
-        entries={[{ ...entry("codex"), connected: false, weekly: null }]}
-        now={now}
-        onClick={onClick}
-      />
+      <UsageItem entries={[{ ...entry("codex"), connected: false }]} now={now} onClick={onClick} />
     </SidebarProvider>,
   );
   await userEvent.keyboard("{Tab}");
-  await expect.element(page.getByText("Unavailable")).toBeVisible();
   await expect.element(page.getByText(/Last known usage\./)).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();

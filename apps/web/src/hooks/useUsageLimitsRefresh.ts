@@ -65,20 +65,20 @@ const collectedAtom = Atom.make((get) => {
       for (const account of source.quotaAccounts ?? []) hubs.set(account.windows, id);
     }
   }
-  return sidebarAccounts(snapshots).map((entry) => {
-    const environments = entry.account.environments.map((item) => item.environmentId);
+  return sidebarAccounts(snapshots).map((account) => {
+    const environments = account.environments.map((item) => item.environmentId);
     // A hub-only account has no native environment labels. The collector keeps the winning window array.
-    const hub = hubs.get(entry.account.limits.windows);
+    const hub = hubs.get(account.limits.windows);
     if (hub) environments.push(hub);
-    return { entry, environments };
+    return { account, environments };
   });
 });
 
 export const sidebarAccountsAtom = Atom.make((get) => {
   const connected = get(targetsAtom);
   const failed = get(failedLimitsAtom);
-  return get(collectedAtom).map(({ entry, environments }) => ({
-    ...entry,
+  return get(collectedAtom).map(({ account, environments }) => ({
+    account,
     connected: environments.some((id) => connected.has(id) && !failed.has(id)),
   }));
 });
