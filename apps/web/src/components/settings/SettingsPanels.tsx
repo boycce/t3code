@@ -5,6 +5,10 @@ import { NotificationSettings } from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import {
+  DEFAULT_OPEN_BROWSER_WITH_PANEL,
+  useOpenBrowserWithPanel,
+} from "../../hooks/useOpenBrowserWithPanel";
+import {
   DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
   useResizeImageAttachments,
 } from "../../hooks/useResizeImageAttachments";
@@ -471,6 +475,7 @@ export function useSettingsRestore(onRestored?: () => void) {
   const messages = useMessages();
   const gt = useGT();
   const [hiddenNavigationEntries, setHiddenNavigationEntries] = useHiddenNavigationEntries();
+  const [openBrowserWithPanel, setOpenBrowserWithPanel] = useOpenBrowserWithPanel();
   const [resizeImageAttachments, setResizeImageAttachments] = useResizeImageAttachments();
   const {
     theme,
@@ -595,6 +600,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Rich text composer`]
       : []),
     ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? [gt`Send shortcut`] : []),
+    ...(openBrowserWithPanel !== DEFAULT_OPEN_BROWSER_WITH_PANEL
+      ? [gt`Open a browser tab with the side panel`]
+      : []),
     ...(resizeImageAttachments !== DEFAULT_RESIZE_IMAGE_ATTACHMENTS
       ? [gt`Resize image attachments`]
       : []),
@@ -806,6 +814,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     });
     setHiddenNavigationEntries([]);
     setResizeImageAttachments(DEFAULT_RESIZE_IMAGE_ATTACHMENTS);
+    setOpenBrowserWithPanel(DEFAULT_OPEN_BROWSER_WITH_PANEL);
     onRestored?.();
   };
 

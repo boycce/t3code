@@ -420,6 +420,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("wide full width inline page render chart dashboard artifact centered")],
   },
   {
+    id: "open-browser-with-panel",
+    title: msg("Open a browser tab with the side panel"),
+    to: "/settings/appearance",
+    searchTerms: [msg("right side panel toggle automatically new browser tab empty")],
+  },
+  {
     id: "thread-details-items",
     title: msg("Thread details"),
     to: "/settings/appearance",

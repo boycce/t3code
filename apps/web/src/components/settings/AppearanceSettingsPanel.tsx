@@ -22,6 +22,10 @@ import {
 } from "../SidebarStageBackdrop";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+import {
+  DEFAULT_OPEN_BROWSER_WITH_PANEL,
+  useOpenBrowserWithPanel,
+} from "../../hooks/useOpenBrowserWithPanel";
 import { useTheme } from "../../hooks/useTheme";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -108,6 +112,7 @@ export function AppearanceSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
   const customThemes = useCustomThemes();
+  const [openBrowserWithPanel, setOpenBrowserWithPanel] = useOpenBrowserWithPanel();
   const [isImportThemeOpen, setIsImportThemeOpen] = useState(false);
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -365,6 +370,25 @@ export function AppearanceSettingsPanel() {
           }
         />
         <ThreadDetailsItemsRow />
+        <SettingsRow
+          {...searchableSetting("open-browser-with-panel")}
+          description={gt`When you open the side panel in a thread with no tabs, start with a new browser tab.`}
+          resetAction={
+            openBrowserWithPanel !== DEFAULT_OPEN_BROWSER_WITH_PANEL ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset open a browser tab with the side panel to default`}
+                onClick={() => setOpenBrowserWithPanel(DEFAULT_OPEN_BROWSER_WITH_PANEL)}
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={openBrowserWithPanel}
+              onCheckedChange={(checked) => setOpenBrowserWithPanel(Boolean(checked))}
+              aria-label={gt`Open a browser tab with the side panel`}
+            />
+          }
+        />
         <SidebarRowLayoutRow />
         <SettingsRow
           {...searchableSetting("effort-display")}
