@@ -101,6 +101,26 @@ it("supports keyboard focus, Escape and activation for stale incomplete readings
   expect(onClick).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  [100, 100, "0%"],
+  [86, 32, "68%"],
+  [0, 50, "100%"],
+])("empties the icon from the top for the lowest limit", async (first, second, used) => {
+  await using screen = await render(
+    <SidebarProvider>
+      <UsageItem
+        entries={[entry("codex", 100, 100), entry("claudeAgent", first, second)]}
+        now={now}
+        onClick={vi.fn()}
+      />
+    </SidebarProvider>,
+  );
+  const icon = screen.getByRole("button", { name: "Usage" }).element().querySelector("svg")!;
+  const stops = [...icon.querySelectorAll("stop")];
+  expect(stops.map((stop) => stop.getAttribute("offset"))).toEqual([used, used]);
+  expect(icon.getAttribute("stroke")).toBe(`url(#${icon.querySelector("linearGradient")!.id})`);
+});
+
 it("keeps the plain usage button when no account reports limits", async () => {
   const onClick = vi.fn();
   await using screen = await render(
