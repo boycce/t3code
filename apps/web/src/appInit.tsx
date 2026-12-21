@@ -50,6 +50,7 @@ import {
   subscribeClientSettings,
 } from "./hooks/useSettings";
 import { syncBrowserChromeTheme } from "./hooks/useTheme";
+import { useRightPanelStore } from "./rightPanelStore";
 import { startThreadVisitedMigration } from "./hooks/useThreadVisitedMigration";
 import { installDesktopPasteAsText } from "./lib/desktopPasteAsText";
 import { syncDocumentPinchZoomAttribute } from "./lib/pinchZoom";
@@ -245,6 +246,15 @@ function startBrowserChromeThemeSync(router: AppRouter): void {
   router.subscribe("onResolved", resync);
 }
 
+function startThreadPanelDefaultSync(): void {
+  const sync = () =>
+    useRightPanelStore
+      .getState()
+      .setThreadPanelInlineOpenByDefault(getClientSettings().threadDetailsOpenByDefault);
+  sync();
+  subscribeClientSettings(sync);
+}
+
 /**
  * Chat overlays belong to the thread they were opened in, so they drop when its view goes: the
  * route leaves the thread, or its pop-out closes.
@@ -308,6 +318,7 @@ export function startAppServices(): AppRouter {
   startBrowserChromeThemeSync(router);
   startDefaultThemeAdoption();
   startModelPreferencesMigration();
+  startThreadPanelDefaultSync();
   startGitHubStarPromptSync();
   startAgentOpenedPreviews();
   if (isElectron) startElectronBrowserHost();
