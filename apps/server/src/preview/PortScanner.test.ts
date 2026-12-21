@@ -1043,6 +1043,71 @@ effectIt.effect.each(
   },
 );
 
+effectIt.effect(
+  "lists an agent's server whose process title hides its environment on macOS",
+  () => {
+    const visible = `PATH=/usr/bin ${PortScanner.AGENT_THREAD_ENV}=thread-agent`;
+    const processes = new Map([
+      [4300, { parent: process.pid, group: 4300, command: `codex ${visible}` }],
+      [4400, { parent: 4300, group: 4400, command: `/bin/sh -c npm run dev ${visible}` }],
+      [4500, { parent: 4400, group: 4400, command: "npm run dev" }],
+      [4600, { parent: 4500, group: 4400, command: "webpack" }],
+      // The CLI's own child, in a group of its own, and a server from the user's shell.
+      [4700, { parent: 4300, group: 4700, command: "mcp-server" }],
+      [4800, { parent: 1, group: 4800, command: "zsh PATH=/usr/bin" }],
+      [4900, { parent: 4800, group: 4900, command: "webpack" }],
+    ]);
+    const layer = layerScanner.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          layerNoProc,
+          Layer.succeed(ProcessRunner.ProcessRunner, {
+            run: (input) => {
+              if (isLsofProbe(input)) {
+                const listeners = [4600, 4700, 4900];
+                return Effect.succeed(
+                  processOutput(
+                    listeners.map((pid) => `p${pid}\ncnode\nn127.0.0.1:${pid}\n`).join(""),
+                  ),
+                );
+              }
+              const requested = input.args.includes("-A")
+                ? [...processes.keys()]
+                : (input.args.at(-1) ?? "").split(",").map(Number);
+              return Effect.succeed(
+                processOutput(
+                  requested
+                    .flatMap((pid) => {
+                      const row = processes.get(pid);
+                      if (row === undefined) return [];
+                      const command = input.args.includes("-E") ? ` ${row.command}` : "";
+                      return [`${pid} ${row.parent} ${row.group}${command}`];
+                    })
+                    .join("\n"),
+                ),
+              );
+            },
+          }),
+          Layer.succeed(HostProcess.Platform, "darwin"),
+          FetchHttpClient.layer.pipe(
+            Layer.provide(
+              Layer.succeed(FetchHttpClient.Fetch, () =>
+                Promise.reject(new Error("not an HTTP server")),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const scanner = yield* PortScanner.PortDiscovery;
+      expect(yield* scanner.scan()).toMatchObject([
+        { pid: 4600, agent: { threadId: "thread-agent" } },
+      ]);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
 effectIt.effect("stops only a job's own process group", () =>
   Effect.sync(() => {
     const serverPid = 100;
